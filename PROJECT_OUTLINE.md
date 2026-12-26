@@ -29,14 +29,18 @@ src/
   app/                  # routes and app-level providers
   components/           # reusable UI
   features/
-    characters/         # character editor, sheet, validation
+    characters/
+      CharacterService.ts
+      # character forms and sheet added in later steps
     campaigns/           # optional shared campaigns
   domain/
     character.ts         # domain types and validation
     rules/               # pure 5e calculations
   data/
-    characterRepository.ts
-    firebaseCharacterRepository.ts
+    CharacterRepository.ts
+    FirestoreCharacterRepository.ts
+  auth/
+    CurrentUser.ts
   lib/
     firebase.ts
 functions/                # optional trusted server-side functions
@@ -44,6 +48,29 @@ firestore.rules
 ```
 
 UI components should call a repository/service interface rather than importing Firestore directly. That keeps the domain logic testable and makes a future backend swap less invasive.
+
+## MVP skeleton: create and delete private characters
+
+The repository currently contains TypeScript scaffolding for just the first two character actions. These are deliberately unimplemented contracts, not a working app: Firebase setup, UI, validation, and Security Rules still need to be added. A create form will eventually collect a character name, level, class, six ability scores, and current/maximum/temporary hit points. Viewing and editing are out of scope for this first slice.
+
+```text
+src/
+  auth/CurrentUser.ts
+  data/CharacterRepository.ts
+  data/FirestoreCharacterRepository.ts
+  domain/character.ts
+  features/characters/CharacterService.ts
+```
+
+The intended flow is:
+
+1. A signed-in user submits the create form.
+2. `CharacterService` gets the user ID from the current authentication state; callers do not supply an owner ID.
+3. `FirestoreCharacterRepository` creates the document at `users/{uid}/characters/{characterId}`.
+4. To delete, the service passes the authenticated user ID and selected character ID to the repository.
+5. Firestore Security Rules independently verify ownership for both operations. The client-side user ID is not an authorization boundary.
+
+The service and repository methods currently throw `Not implemented` so incomplete functionality fails explicitly. Implement each layer separately; do not treat a UI ownership check as a replacement for Firestore Security Rules.
 
 ## Initial data model
 
@@ -79,7 +106,7 @@ export type CharacterChanges = Partial<Omit<Character, "id" | "ownerId">>;
 
 ## Service and rules stubs
 
-The repository interface is the boundary between the app and its backend. A Firebase implementation can later use Firestore transactions or server timestamps as needed.
+As the MVP expands beyond create and delete, extend the repository contract with list, get, and update operations. Keep it as the boundary between the app and its backend; a Firebase implementation can later use Firestore transactions or server timestamps as needed.
 
 ```ts
 export interface CharacterRepository {
