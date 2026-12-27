@@ -3,10 +3,17 @@ import type { CharacterRepository } from "../../data/CharacterRepository";
 import type { Character, NewCharacter } from "../../domain/character";
 
 export class CharacterService {
+	
+  private readonly currentUser: CurrentUser;
+  private readonly characters: CharacterRepository;
+  
   constructor(
-    private readonly currentUser: CurrentUser,
-    private readonly characters: CharacterRepository,
-  ) {}
+    currentUser: CurrentUser,
+    characters: CharacterRepository,
+  ) {
+	  this.currentUser = currentUser;
+	  this.characters = characters;
+  }
 
   async createPrivateCharacter(input: NewCharacter): Promise<Character> {
     const ownerId = this.requireUserId();
