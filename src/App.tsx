@@ -16,17 +16,17 @@ function App() {
           <img src={viteLogo} className="vite" alt="Vite logo" />
         </div>
         <div>
-          <h1>Get started</h1>
+          <h1>My Characters</h1>
           <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
+            WIP [empty]
           </p>
         </div>
         <button
           type="button"
           className="counter"
-          onClick={() => setCount((count) => count + 1)}
+          // onClick={() => setCount((count) => count + 1)}
         >
-          Count is {count}
+          Create Character
         </button>
       </section>
 
