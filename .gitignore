@@ -23,6 +23,8 @@ tmp/character-sheet-vite
 *.njsproj
 *.sln
 *.sw?
+.firebase/
+.agents/
 
 # Allow
 !.env.example
