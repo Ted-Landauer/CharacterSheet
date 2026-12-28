@@ -1,7 +1,9 @@
+//Import Statements
 import { useState, type FormEvent } from "react";
 import type { Ability, NewCharacter } from "./domain/character";
 import "./App.css";
 
+//Create and define the object array for ability scores
 const abilities: { key: Ability; label: string }[] = [
   { key: "str", label: "Strength" },
   { key: "dex", label: "Dexterity" },
@@ -11,6 +13,8 @@ const abilities: { key: Ability; label: string }[] = [
   { key: "cha", label: "Charisma" },
 ];
 
+//Create the character data input interface
+// ability scores is a custom object with a key/value pair
 interface CharacterDraft {
   name: string;
   className: string;
@@ -23,6 +27,13 @@ interface CharacterDraft {
   };
 }
 
+//Create the interface for the character properties creation form
+interface CreateCharacterPageProps {
+	onCancel: () => void;
+	onCreate: (character: NewCharacter) => void;
+}
+
+//Create the initial data for the entry form of a new character
 const emptyDraft: CharacterDraft = {
   name: "",
   className: "",
@@ -42,15 +53,24 @@ const emptyDraft: CharacterDraft = {
   },
 };
 
+//The main function
 function App() {
+  //Create a new array "characters" of type NewCharacter 
   const [characters, setCharacters] = useState<NewCharacter[]>([]);
+  
+  //Keep track of whether or not the character creation form is open
   const [isCreating, setIsCreating] = useState(false);
 
+  //Functions for creating/updating a character
   function createCharacter(character: NewCharacter) {
+	//Take the current array of characters, expands it out into a new array, and appends the new character
     setCharacters((current) => [...current, character]);
+	
+	//Update whether the create form is open or not
     setIsCreating(false);
   }
 
+  //html to return for main page display
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -126,16 +146,19 @@ function App() {
   );
 }
 
+//Function for creating a new character
 function CreateCharacterPage({
   onCancel,
   onCreate,
-}: {
-  onCancel: () => void;
-  onCreate: (character: NewCharacter) => void;
-}) {
+}: CreateCharacterPageProps) {
+	
+  //create a new empty draft object for data input
   const [draft, setDraft] = useState<CharacterDraft>(emptyDraft);
+  
+  //initialize a non-error state
   const [formError, setFormError] = useState("");
 
+  //Update the key values of the draft character sheet
   function updateDraft<K extends keyof CharacterDraft>(
     key: K,
     value: CharacterDraft[K],
@@ -143,8 +166,13 @@ function CreateCharacterPage({
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
+  //Handle character sheet submission
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
+	  
+	//prevent page reload
     event.preventDefault();
+	
+	//set HP values and check that current hp isn't greater than max hp
     const currentHP = Number(draft.hitPoints.current);
     const maximumHP = Number(draft.hitPoints.maximum);
 
@@ -153,7 +181,10 @@ function CreateCharacterPage({
       return;
     }
 
+	//reset the error state
     setFormError("");
+	
+	//assign all collected input data to their respective types
     onCreate({
       name: draft.name.trim(),
       className: draft.className.trim(),
@@ -174,6 +205,7 @@ function CreateCharacterPage({
     });
   }
 
+  //html to return for form input
   return (
     <section className="page-content form-page" aria-labelledby="page-title">
       <button className="back-link" onClick={onCancel} type="button">
@@ -202,7 +234,7 @@ function CreateCharacterPage({
                 autoFocus
                 maxLength={60}
                 onChange={(event) => updateDraft("name", event.target.value)}
-                placeholder="e.g. Arannis Moonwhisper"
+                placeholder="e.g. Ken Remmah"
                 required
                 value={draft.name}
               />
