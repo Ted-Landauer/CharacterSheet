@@ -13,6 +13,7 @@ dist-ssr
 *.local
 tmp/character-sheet-vite
 .env
+.vitest/
 
 # Editor directories and files
 .vscode/*
