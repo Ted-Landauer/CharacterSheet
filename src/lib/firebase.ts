@@ -1,21 +1,28 @@
 // Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
+import { getApp, getApps, initializeApp } from "firebase/app";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
+import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
+
+//import { getAnalytics } from "firebase/analytics";
 // TODO: Add SDKs for Firebase products that you want to use
 // https://firebase.google.com/docs/web/setup#available-libraries
 
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-  apiKey: "AIzaSyDg9VbRYn_kW20ulzsx1xeNKewRPcbhIcg",
-  authDomain: "charactersheet-cb9e7.firebaseapp.com",
-  projectId: "charactersheet-cb9e7",
-  storageBucket: "charactersheet-cb9e7.firebasestorage.app",
-  messagingSenderId: "1057288331830",
-  appId: "1:1057288331830:web:ea673cf822cd2df3d6ae97",
-  measurementId: "G-MEMBREH7L4"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
 // Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+if (import.meta.env.DEV) {
+	connectAuthEmulator(auth, "http://127.0.0.1:9099");
+	connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}
