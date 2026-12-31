@@ -36,4 +36,11 @@ export class CharacterService {
     return userId;
 	
   }
+  
+  async listPrivateCharacters(): Promise<Character[]> {
+	const ownerId = await this.requireUserId();
+	
+	return this.characters.listForOwner(ownerId);
+  }
+  
 }
