@@ -69,6 +69,7 @@ function App() {
   const [isLoadingCharacters, setIsLoadingCharacters] = useState(false);
   const [charactersError, setCharactersError] = useState("");
   const [reloadCharacters, setReloadCharacters] = useState(0);
+  const [deleteError, setDeleteError] = useState("");
   
   //Keep track of whether or not the character creation form is open
   const [isCreating, setIsCreating] = useState(false);
@@ -126,6 +127,23 @@ function App() {
 	setIsCreating(false);
 	
   }
+
+	async function deleteCharacter(character: Character): Promise<void> {
+		if (!window.confirm(`Delete ${character.name}? This action cannot be undone.`)) {
+		  return;
+		}
+		setDeleteError("");
+		try {
+		  await characterService.deletePrivateCharacter(character.id);
+		  setCharacters((current) =>
+			current.filter((currentCharacter) => currentCharacter.id !== character.id),
+		  );
+		} catch (error: unknown) {
+		  setDeleteError(
+			error instanceof Error ? error.message : "Could not delete the character.",
+		  );
+		}
+	}
 
     async function handleSignOut() {
     setSignOutError("");
@@ -185,8 +203,7 @@ function App() {
       </header>
 
       <div className="prototype-notice" role="status">
-        Characters load from the Firestore emulator. New characters are still
-        temporary and disappear when you refresh.
+        Characters load, save, and delete using the Firestore emulator.
       </div>
 
 	  <div className="signed-in-bar">
@@ -221,6 +238,11 @@ function App() {
             </button>
           </div>
 
+		  {deleteError && (
+            <p className="auth-error" role="alert">
+              Could not delete the character: {deleteError}
+            </p>
+          )}
           {isLoadingCharacters ? (
             <p className="auth-message" role="status">Loading your characters…</p>
           ) : charactersError ? (
@@ -260,6 +282,12 @@ function App() {
                       Level {character.level} {character.className}
                     </p>
                   </div>
+				  <button
+                    aria-label={`Delete ${character.name}`}
+                    className="button button-quiet character-delete"
+                    onClick={() => void deleteCharacter(character)}
+                    type="button">Delete
+                  </button>
                 </li>
               ))}
             </ul>

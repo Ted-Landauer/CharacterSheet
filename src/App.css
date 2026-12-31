@@ -286,6 +286,11 @@ h1 {
   background: var(--surface);
 }
 
+.character-delete {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
 .character-avatar {
   width: 48px;
   height: 48px;
