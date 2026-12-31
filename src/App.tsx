@@ -2,11 +2,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FirebaseCurrentUser } from "./auth/FirebaseCurrentUser";
 import type { AuthState } from "./auth/CurrentUser";
-import { auth } from "./lib/firebase";
-import type { Ability, NewCharacter } from "./domain/character";
+import { auth, db } from "./lib/firebase";
+import type { Ability, Character, NewCharacter } from "./domain/character";
+import { FirestoreCharacterRepository } from "./data/FirestoreCharacterRepository";
+import { CharacterService } from "./features/characters/CharacterService";
 import "./App.css";
 
 const currentUser = new FirebaseCurrentUser(auth);
+const characterRepository = new FirestoreCharacterRepository(db);
+const characterService = new CharacterService(currentUser, characterRepository);
 
 //Create and define the object array for ability scores
 const abilities: { key: Ability; label: string }[] = [
@@ -61,8 +65,10 @@ const emptyDraft: CharacterDraft = {
 //The main function
 function App() {
   const [authState, setAuthState] = useState<AuthState>({ status: "loading" });
-  //Create a new array "characters" of type NewCharacter 
-  const [characters, setCharacters] = useState<NewCharacter[]>([]);
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [isLoadingCharacters, setIsLoadingCharacters] = useState(false);
+  const [charactersError, setCharactersError] = useState("");
+  const [reloadCharacters, setReloadCharacters] = useState(0);
   
   //Keep track of whether or not the character creation form is open
   const [isCreating, setIsCreating] = useState(false);
@@ -70,10 +76,63 @@ function App() {
 
   useEffect(() => currentUser.subscribe(setAuthState), []);
 
+  const signedInUserId =
+    authState.status === "signedIn" ? authState.userId : null;
+
+  useEffect(() => {
+    setCharacters([]);
+    setCharactersError("");
+
+    if (!signedInUserId) {
+      setIsLoadingCharacters(false);
+      return;
+    }
+
+    let isCurrentRequest = true;
+    setIsLoadingCharacters(true);
+
+    characterService
+      .listPrivateCharacters()
+      .then((loadedCharacters) => {
+        if (isCurrentRequest) {
+          setCharacters(loadedCharacters);
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrentRequest) {
+          setCharactersError(
+            error instanceof Error
+              ? error.message
+              : "Could not load your characters.",
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrentRequest) {
+          setIsLoadingCharacters(false);
+        }
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [signedInUserId, reloadCharacters]);
+
   //Functions for creating/updating a character
   function createCharacter(character: NewCharacter) {
-	//Take the current array of characters, expands it out into a new array, and appends the new character
-    setCharacters((current) => [...current, character]);
+    if (authState.status !== "signedIn") {
+      setCharactersError("Sign in is required to create a character.");
+      return;
+    }
+
+    setCharacters((current) => [
+      ...current,
+      {
+        ...character,
+        id: `prototype-${crypto.randomUUID()}`,
+        ownerId: authState.userId,
+      },
+    ]);
 	
 	//Update whether the create form is open or not
     setIsCreating(false);
@@ -137,8 +196,8 @@ function App() {
       </header>
 
       <div className="prototype-notice" role="status">
-        Prototype only: characters are kept in this tab and disappear when you
-        refresh.
+        Characters load from the Firestore emulator. New characters are still
+        temporary and disappear when you refresh.
       </div>
 
 	  <div className="signed-in-bar">
@@ -173,7 +232,20 @@ function App() {
             </button>
           </div>
 
-          {characters.length === 0 ? (
+          {isLoadingCharacters ? (
+            <p className="auth-message" role="status">Loading your characters…</p>
+          ) : charactersError ? (
+            <div className="characters-error" role="alert">
+              <p>Could not load characters: {charactersError}</p>
+              <button
+                className="button button-secondary"
+                onClick={() => setReloadCharacters((current) => current + 1)}
+                type="button"
+              >
+                Try again
+              </button>
+            </div>
+          ) : characters.length === 0 ? (
             <div className="empty-state">
               <div className="empty-emblem" aria-hidden="true">✧</div>
               <h2>Your story starts here</h2>
@@ -187,9 +259,9 @@ function App() {
               </button>
             </div>
           ) : (
-            <ul className="character-list" aria-label="Characters created in this session">
-              {characters.map((character, index) => (
-                <li className="character-card" key={`${character.name}-${index}`}>
+            <ul className="character-list" aria-label="Your characters">
+              {characters.map((character) => (
+                <li className="character-card" key={character.id}>
                   <div className="character-avatar" aria-hidden="true">
                     {character.name.trim().charAt(0).toUpperCase()}
                   </div>
