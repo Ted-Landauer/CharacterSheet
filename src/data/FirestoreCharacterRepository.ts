@@ -1,4 +1,4 @@
-import { addDoc, collection, getDocs, type Firestore } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, type Firestore } from "firebase/firestore";
 import type { Ability, Character, NewCharacter } from "../domain/character";
 import type { CharacterRepository } from "./CharacterRepository";
 
@@ -21,8 +21,10 @@ export class FirestoreCharacterRepository implements CharacterRepository {
 	
   }
 
-  async delete(_ownerId: string, _characterId: string): Promise<void> {
-    throw new Error("Not implemented");
+  async delete(ownerId: string, characterId: string): Promise<void> {
+	const characterRef = doc(this.db, "users", ownerId, "characters", characterId);
+	  
+	await deleteDoc(characterRef);
   }
 
   async listForOwner(ownerId: string): Promise<Character[]> {
