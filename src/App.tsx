@@ -39,7 +39,7 @@ interface CharacterDraft {
 //Create the interface for the character properties creation form
 interface CreateCharacterPageProps {
 	onCancel: () => void;
-	onCreate: (character: NewCharacter) => void;
+	onCreate: (character: NewCharacter) => Promise<void>;
 }
 
 //Create the initial data for the entry form of a new character
@@ -119,23 +119,12 @@ function App() {
   }, [signedInUserId, reloadCharacters]);
 
   //Functions for creating/updating a character
-  function createCharacter(character: NewCharacter) {
-    if (authState.status !== "signedIn") {
-      setCharactersError("Sign in is required to create a character.");
-      return;
-    }
+  async function createCharacter(input: NewCharacter): Promise<void> {
+	const savedCharacter = await CharacterService.createPrivateCharacter(character);
 
-    setCharacters((current) => [
-      ...current,
-      {
-        ...character,
-        id: `prototype-${crypto.randomUUID()}`,
-        ownerId: authState.userId,
-      },
-    ]);
+	setCharacters((current) => [...current, savedCharacter]);
+	setIsCreating(false);
 	
-	//Update whether the create form is open or not
-    setIsCreating(false);
   }
 
     async function handleSignOut() {
@@ -346,6 +335,20 @@ function SignInPage({ currentUser }: { currentUser: FirebaseCurrentUser }) {
   );
 }
 
+
+
+
+
+async function createCharacter(input: NewCharacter) {
+	const savedCharacter = await CharacterService.createPrivateCharacter(input);
+	setCharacters((current) => [...current, savedCharacter]);
+	setIsCreating(false);
+}
+
+
+
+
+
 //Function for creating a new character
 function CreateCharacterPage({
   onCancel,
@@ -367,7 +370,7 @@ function CreateCharacterPage({
   }
 
   //Handle character sheet submission
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 	  
 	//prevent page reload
     event.preventDefault();
@@ -380,13 +383,9 @@ function CreateCharacterPage({
       setFormError("Current hit points can’t be greater than maximum hit points.");
       return;
     }
-
-	//reset the error state
-    setFormError("");
 	
-	//assign all collected input data to their respective types
-    onCreate({
-      name: draft.name.trim(),
+	const character: NewCharacter = {
+	  name: draft.name.trim(),
       className: draft.className.trim(),
       level: Number(draft.level),
       abilityScores: {
@@ -402,7 +401,16 @@ function CreateCharacterPage({
         maximum: maximumHP,
         temporary: Number(draft.hitPoints.temporary),
       },
-    });
+	};
+	
+	//reset the error state
+    setFormError("");
+	
+	try {
+		await onCreate(character);
+	} catch {
+		setFormError("Could not save the character. Please try again.");
+	}
   }
 
   //html to return for form input
