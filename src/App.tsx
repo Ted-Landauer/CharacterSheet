@@ -120,7 +120,7 @@ function App() {
 
   //Functions for creating/updating a character
   async function createCharacter(input: NewCharacter): Promise<void> {
-	const savedCharacter = await CharacterService.createPrivateCharacter(character);
+	const savedCharacter = await characterService.createPrivateCharacter(input);
 
 	setCharacters((current) => [...current, savedCharacter]);
 	setIsCreating(false);
@@ -334,17 +334,6 @@ function SignInPage({ currentUser }: { currentUser: FirebaseCurrentUser }) {
     </main>
   );
 }
-
-
-
-
-
-async function createCharacter(input: NewCharacter) {
-	const savedCharacter = await CharacterService.createPrivateCharacter(input);
-	setCharacters((current) => [...current, savedCharacter]);
-	setIsCreating(false);
-}
-
 
 
 
