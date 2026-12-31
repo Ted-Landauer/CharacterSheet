@@ -1,7 +1,12 @@
 //Import Statements
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { FirebaseCurrentUser } from "./auth/FirebaseCurrentUser";
+import type { AuthState } from "./auth/CurrentUser";
+import { auth } from "./lib/firebase";
 import type { Ability, NewCharacter } from "./domain/character";
 import "./App.css";
+
+const currentUser = new FirebaseCurrentUser(auth);
 
 //Create and define the object array for ability scores
 const abilities: { key: Ability; label: string }[] = [
@@ -55,11 +60,15 @@ const emptyDraft: CharacterDraft = {
 
 //The main function
 function App() {
+  const [authState, setAuthState] = useState<AuthState>({ status: "loading" });
   //Create a new array "characters" of type NewCharacter 
   const [characters, setCharacters] = useState<NewCharacter[]>([]);
   
   //Keep track of whether or not the character creation form is open
   const [isCreating, setIsCreating] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+
+  useEffect(() => currentUser.subscribe(setAuthState), []);
 
   //Functions for creating/updating a character
   function createCharacter(character: NewCharacter) {
@@ -68,6 +77,52 @@ function App() {
 	
 	//Update whether the create form is open or not
     setIsCreating(false);
+  }
+
+    async function handleSignOut() {
+    setSignOutError("");
+    try {
+      await currentUser.signOut();
+    } catch {
+      setSignOutError("Could not sign out. Please try again.");
+    }
+  }
+  if (authState.status === "loading") {
+    return (
+      <main className="app-shell auth-shell">
+        <header className="topbar">
+          <a className="brand" href="/" aria-label="Character Keeper home">
+            <span className="brand-mark" aria-hidden="true">✦</span>
+            <span>Character Keeper</span>
+          </a>
+          <span className="prototype-label">Prototype</span>
+        </header>
+        <p className="auth-message" role="status">Checking sign-in status…</p>
+      </main>
+    );
+  }
+  if (authState.status === "error") {
+    return (
+      <main className="app-shell auth-shell">
+        <header className="topbar">
+          <a className="brand" href="/" aria-label="Character Keeper home">
+            <span className="brand-mark" aria-hidden="true">✦</span>
+            <span>Character Keeper</span>
+          </a>
+          <span className="prototype-label">Prototype</span>
+        </header>
+        <p className="auth-error" role="alert">
+          Could not determine sign-in status: {authState.error.message}
+        </p>
+      </main>
+    );
+  }
+  if (authState.status === "signedOut") {
+    return (
+      <SignInPage
+        currentUser={currentUser}
+      />
+    );
   }
 
   //html to return for main page display
@@ -86,6 +141,14 @@ function App() {
         refresh.
       </div>
 
+	  <div className="signed-in-bar">
+        <span>Signed in</span>
+        <button className="button button-quiet" onClick={handleSignOut} type="button">
+          Sign out
+        </button>
+      </div>
+      {signOutError && <p className="auth-error" role="alert">{signOutError}</p>}
+	  
       {isCreating ? (
         <CreateCharacterPage
           onCancel={() => setIsCreating(false)}
@@ -142,6 +205,71 @@ function App() {
           )}
         </section>
       )}
+    </main>
+  );
+}
+
+function SignInPage({ currentUser }: { currentUser: FirebaseCurrentUser }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await currentUser.signIn(email, password);
+    } catch {
+      setError("Sign-in failed. Check your email and password, then try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+  return (
+    <main className="app-shell auth-shell">
+      <header className="topbar">
+        <a className="brand" href="/" aria-label="Character Keeper home">
+          <span className="brand-mark" aria-hidden="true">✦</span>
+          <span>Character Keeper</span>
+        </a>
+        <span className="prototype-label">Prototype</span>
+      </header>
+      <section className="auth-card" aria-labelledby="sign-in-title">
+        <p className="eyebrow">INVITED PLAYERS</p>
+        <h1 id="sign-in-title">Sign in</h1>
+        <p className="intro">Use the account details provided to you.</p>
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <label className="field">
+            <span>Email</span>
+            <input
+              autoComplete="username"
+              autoFocus
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              autoComplete="current-password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </label>
+          {error && <p className="form-error auth-form-error" role="alert">{error}</p>}
+          <button className="button button-primary" disabled={isSubmitting} type="submit">
+            {isSubmitting ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <p className="auth-help">
+          Accounts are created by an administrator; there is no public sign-up.
+        </p>
+      </section>
     </main>
   );
 }
