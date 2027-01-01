@@ -415,6 +415,7 @@ function SignInPage({ currentUser }: { currentUser: FirebaseCurrentUser }) {
 
 //Function for creating a new character
 function CreateCharacterPage({
+	initialCharacter,
 	onCancel,
 	onSave,
 	}: CreateCharacterPageProps) {
