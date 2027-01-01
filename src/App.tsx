@@ -141,6 +141,7 @@ function App() {
 		return () => {
 			isCurrentRequest = false;
 		};
+		
 	}, [signedInUserId, reloadCharacters]);
 
 	//Functions for creating/updating a character
@@ -149,12 +150,13 @@ function App() {
 
 		setCharacters((current) => [...current, savedCharacter]);
 		setIsCreating(false);
-	
+		setEditingCharacter(null);
 	}
 
 	async function deleteCharacter(character: Character): Promise<void> {
 		if (!window.confirm(`Delete ${character.name}? This action cannot be undone.`)) {
 			return;
+			
 		}
 		
 		setDeleteError("");
@@ -188,6 +190,7 @@ function App() {
 
     async function handleSignOut() {
 		setSignOutError("");
+		
 		try {
 		  await currentUser.signOut();
 		} catch {
@@ -258,10 +261,15 @@ function App() {
 			</div>
 			{signOutError && <p className="auth-error" role="alert">{signOutError}</p>}
 	  
-			{isCreating ? (
+			{isCreating || editingCharacter ? (
 				<CreateCharacterPage
-					onCancel={() => setIsCreating(false)}
-					onSave={createCharacter}
+					key={editingCharacter?.id ?? "new-character"}
+					initialCharacter={editingCharacter ?? undefined}
+					onCancel={() => {
+						setIsCreating(false);
+						setEditingCharacter(null);
+					}}
+					onSave={editingCharacter ? updateCharacter : createCharacter}
 				/>
 			) : (
 				<section className="page-content" aria-labelledby="page-title">
@@ -275,7 +283,10 @@ function App() {
 						</div>
 						<button
 							className="button button-primary"
-							onClick={() => setIsCreating(true)}
+							onClick={() => {
+								setEditingCharacter(null);
+								setIsCreating(true);
+							}}
 							type="button"
 							>
 								<span aria-hidden="true">＋</span> Create character
@@ -327,12 +338,27 @@ function App() {
 											Level {character.level} {character.className}
 										</p>
 									</div>
-									<button
-										aria-label={`Delete ${character.name}`}
-										className="button button-quiet character-delete"
-										onClick={() => void deleteCharacter(character)}
-										type="button">Delete
-									</button>
+									<div className="character-card-actions">
+										<button
+											aria-label={`Edit ${character.name}`}
+											className="button button-quiet"
+											onClick={() => {
+												setIsCreating(false);
+												setEditingCharacter(character);
+											}}
+											type="button"
+											>
+											Edit
+										</button>
+										<button
+											aria-label={`Delete ${character.name}`}
+											className="button button-quiet"
+											onClick={() => void deleteCharacter(character)}
+											type="button"
+											>
+											Delete
+										</button>
+									</div>
 								</li>
 							))}
 						</ul>
@@ -419,64 +445,65 @@ function CreateCharacterPage({
 	onCancel,
 	onSave,
 	}: CreateCharacterPageProps) {
+		const isEditing = initialCharacter !== undefined;
 	
-	//create a new empty draft object for data input
-	const [draft, setDraft] = useState(() => characterToDraft(initialCharacter));
-  
-	//initialize a non-error state
-	const [formError, setFormError] = useState("");
-
-	//Update the key values of the draft character sheet
-	function updateDraft<K extends keyof CharacterDraft>(
-		key: K,
-		value: CharacterDraft[K],
-	) {
-		setDraft((current) => ({ ...current, [key]: value }));
-	}
-
-	//Handle character sheet submission
-	async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+		//create a new empty draft object for data input
+		const [draft, setDraft] = useState(() => characterToDraft(initialCharacter));
 	  
-		//prevent page reload
-		event.preventDefault();
-	
-		//set HP values and check that current hp isn't greater than max hp
-		const currentHP = Number(draft.hitPoints.current);
-		const maximumHP = Number(draft.hitPoints.maximum);
+		//initialize a non-error state
+		const [formError, setFormError] = useState("");
 
-		if (currentHP > maximumHP) {
-			setFormError("Current hit points can’t be greater than maximum hit points.");
-			return;
+		//Update the key values of the draft character sheet
+		function updateDraft<K extends keyof CharacterDraft>(
+			key: K,
+			value: CharacterDraft[K],
+		) {
+			setDraft((current) => ({ ...current, [key]: value }));
 		}
-	
-		const character: NewCharacter = {
-			name: draft.name.trim(),
-			className: draft.className.trim(),
-			level: Number(draft.level),
-			abilityScores: {
-				str: Number(draft.abilityScores.str),
-				dex: Number(draft.abilityScores.dex),
-				con: Number(draft.abilityScores.con),
-				int: Number(draft.abilityScores.int),
-				wis: Number(draft.abilityScores.wis),
-				cha: Number(draft.abilityScores.cha),
-			},
-			hitPoints: {
-				current: currentHP,
-				maximum: maximumHP,
-				temporary: Number(draft.hitPoints.temporary),
-			},
-		};
-	
-		//reset the error state
-		setFormError("");
-	
-		try {
-			await onSave(character);
-		} catch {
-			setFormError("Could not save the character. Please try again.");
+
+		//Handle character sheet submission
+		async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+		  
+			//prevent page reload
+			event.preventDefault();
+		
+			//set HP values and check that current hp isn't greater than max hp
+			const currentHP = Number(draft.hitPoints.current);
+			const maximumHP = Number(draft.hitPoints.maximum);
+
+			if (currentHP > maximumHP) {
+				setFormError("Current hit points can’t be greater than maximum hit points.");
+				return;
+			}
+		
+			const character: NewCharacter = {
+				name: draft.name.trim(),
+				className: draft.className.trim(),
+				level: Number(draft.level),
+				abilityScores: {
+					str: Number(draft.abilityScores.str),
+					dex: Number(draft.abilityScores.dex),
+					con: Number(draft.abilityScores.con),
+					int: Number(draft.abilityScores.int),
+					wis: Number(draft.abilityScores.wis),
+					cha: Number(draft.abilityScores.cha),
+				},
+				hitPoints: {
+					current: currentHP,
+					maximum: maximumHP,
+					temporary: Number(draft.hitPoints.temporary),
+				},
+			};
+		
+			//reset the error state
+			setFormError("");
+		
+			try {
+				await onSave(character);
+			} catch {
+				setFormError("Could not save the character. Please try again.");
+			}
 		}
-	}
 
 	//html to return for form input
 	return (
@@ -486,9 +513,13 @@ function CreateCharacterPage({
 			</button>
 
 			<div className="form-heading">
-				<p className="eyebrow">A NEW ADVENTURE</p>
-				<h1 id="page-title">Create a character</h1>
-				<p className="intro">Start with the essentials. You can refine your hero later.</p>
+				<p className="eyebrow">{isEditing ? "CHARACTER DETAILS" : "A NEW ADVENTURE"}</p>
+				<h1 id="page-title">{isEditing ? "Edit character" : "Create a character"}</h1>
+				<p className="intro">
+					{isEditing
+						? "Update your character’s details."
+						: "Start with the essentials. You can refine your hero later."}
+				</p>
 			</div>
 
 			<form className="character-form" onSubmit={handleSubmit}>
@@ -613,7 +644,8 @@ function CreateCharacterPage({
 						Cancel
 					</button>
 					<button className="button button-primary" type="submit">
-						Create character <span aria-hidden="true">→</span>
+						{isEditing ? "Save changes" : "Create character"}{" "}
+						<span aria-hidden="true">→</span>
 					</button>
 				</div>
 			</form>

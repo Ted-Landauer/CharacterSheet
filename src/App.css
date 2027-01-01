@@ -286,8 +286,10 @@ h1 {
   background: var(--surface);
 }
 
-.character-delete {
+.character-card-actions {
+  display: flex;
   flex: 0 0 auto;
+  gap: 8px;
   margin-left: auto;
 }
 
