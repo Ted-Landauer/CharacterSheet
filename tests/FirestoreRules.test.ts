@@ -41,6 +41,7 @@ describe("Firestore character ownership rules", () => {
 				hitPoints: { current: 12, maximum: 12, temporary: 0 },
 			});
 		});
+		
 	});
 
 	it("allows Alice to read, update, and delete her character", async () => {

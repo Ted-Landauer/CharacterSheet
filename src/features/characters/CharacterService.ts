@@ -11,25 +11,36 @@ export class CharacterService {
     currentUser: CurrentUser,
     characters: CharacterRepository,
   ) {
-	  this.currentUser = currentUser;
-	  this.characters = characters;
+		this.currentUser = currentUser;
+		this.characters = characters;
   }
 
   async createPrivateCharacter(input: NewCharacter): Promise<Character> {
-    const ownerId = this.requireUserId();
+    const ownerId = await this.requireUserId();
     return this.characters.create(ownerId, input);
+	
   }
 
   async deletePrivateCharacter(characterId: string): Promise<void> {
-    const ownerId = this.requireUserId();
+    const ownerId = await this.requireUserId();
     await this.characters.delete(ownerId, characterId);
+	
   }
 
-  private requireUserId(): string {
-    const userId = this.currentUser.getId();
+  private async requireUserId(): Promise<string> {
+    const userId = await this.currentUser.getId();
     if (!userId) {
       throw new Error("Sign in is required to manage characters");
+	  
     }
     return userId;
+	
   }
+  
+  async listPrivateCharacters(): Promise<Character[]> {
+	const ownerId = await this.requireUserId();
+	
+	return this.characters.listForOwner(ownerId);
+  }
+  
 }

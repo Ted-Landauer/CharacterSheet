@@ -1,7 +1,16 @@
 //Import Statements
-import { useState, type FormEvent } from "react";
-import type { Ability, NewCharacter } from "./domain/character";
+import { useEffect, useState, type FormEvent } from "react";
+import { FirebaseCurrentUser } from "./auth/FirebaseCurrentUser";
+import type { AuthState } from "./auth/CurrentUser";
+import { auth, db } from "./lib/firebase";
+import type { Ability, Character, NewCharacter } from "./domain/character";
+import { FirestoreCharacterRepository } from "./data/FirestoreCharacterRepository";
+import { CharacterService } from "./features/characters/CharacterService";
 import "./App.css";
+
+const currentUser = new FirebaseCurrentUser(auth);
+const characterRepository = new FirestoreCharacterRepository(db);
+const characterService = new CharacterService(currentUser, characterRepository);
 
 //Create and define the object array for ability scores
 const abilities: { key: Ability; label: string }[] = [
@@ -30,7 +39,7 @@ interface CharacterDraft {
 //Create the interface for the character properties creation form
 interface CreateCharacterPageProps {
 	onCancel: () => void;
-	onCreate: (character: NewCharacter) => void;
+	onCreate: (character: NewCharacter) => Promise<void>;
 }
 
 //Create the initial data for the entry form of a new character
@@ -55,19 +64,131 @@ const emptyDraft: CharacterDraft = {
 
 //The main function
 function App() {
-  //Create a new array "characters" of type NewCharacter 
-  const [characters, setCharacters] = useState<NewCharacter[]>([]);
+  const [authState, setAuthState] = useState<AuthState>({ status: "loading" });
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [isLoadingCharacters, setIsLoadingCharacters] = useState(false);
+  const [charactersError, setCharactersError] = useState("");
+  const [reloadCharacters, setReloadCharacters] = useState(0);
+  const [deleteError, setDeleteError] = useState("");
   
   //Keep track of whether or not the character creation form is open
   const [isCreating, setIsCreating] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
+
+  useEffect(() => currentUser.subscribe(setAuthState), []);
+
+  const signedInUserId =
+    authState.status === "signedIn" ? authState.userId : null;
+
+  useEffect(() => {
+    setCharacters([]);
+    setCharactersError("");
+
+    if (!signedInUserId) {
+      setIsLoadingCharacters(false);
+      return;
+    }
+
+    let isCurrentRequest = true;
+    setIsLoadingCharacters(true);
+
+    characterService
+      .listPrivateCharacters()
+      .then((loadedCharacters) => {
+        if (isCurrentRequest) {
+          setCharacters(loadedCharacters);
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrentRequest) {
+          setCharactersError(
+            error instanceof Error
+              ? error.message
+              : "Could not load your characters.",
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrentRequest) {
+          setIsLoadingCharacters(false);
+        }
+      });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [signedInUserId, reloadCharacters]);
 
   //Functions for creating/updating a character
-  function createCharacter(character: NewCharacter) {
-	//Take the current array of characters, expands it out into a new array, and appends the new character
-    setCharacters((current) => [...current, character]);
+  async function createCharacter(input: NewCharacter): Promise<void> {
+	const savedCharacter = await characterService.createPrivateCharacter(input);
+
+	setCharacters((current) => [...current, savedCharacter]);
+	setIsCreating(false);
 	
-	//Update whether the create form is open or not
-    setIsCreating(false);
+  }
+
+	async function deleteCharacter(character: Character): Promise<void> {
+		if (!window.confirm(`Delete ${character.name}? This action cannot be undone.`)) {
+		  return;
+		}
+		setDeleteError("");
+		try {
+		  await characterService.deletePrivateCharacter(character.id);
+		  setCharacters((current) =>
+			current.filter((currentCharacter) => currentCharacter.id !== character.id),
+		  );
+		} catch (error: unknown) {
+		  setDeleteError(
+			error instanceof Error ? error.message : "Could not delete the character.",
+		  );
+		}
+	}
+
+    async function handleSignOut() {
+    setSignOutError("");
+    try {
+      await currentUser.signOut();
+    } catch {
+      setSignOutError("Could not sign out. Please try again.");
+    }
+  }
+  if (authState.status === "loading") {
+    return (
+      <main className="app-shell auth-shell">
+        <header className="topbar">
+          <a className="brand" href="/" aria-label="Character Keeper home">
+            <span className="brand-mark" aria-hidden="true">✦</span>
+            <span>Character Keeper</span>
+          </a>
+          <span className="prototype-label">Prototype</span>
+        </header>
+        <p className="auth-message" role="status">Checking sign-in status…</p>
+      </main>
+    );
+  }
+  if (authState.status === "error") {
+    return (
+      <main className="app-shell auth-shell">
+        <header className="topbar">
+          <a className="brand" href="/" aria-label="Character Keeper home">
+            <span className="brand-mark" aria-hidden="true">✦</span>
+            <span>Character Keeper</span>
+          </a>
+          <span className="prototype-label">Prototype</span>
+        </header>
+        <p className="auth-error" role="alert">
+          Could not determine sign-in status: {authState.error.message}
+        </p>
+      </main>
+    );
+  }
+  if (authState.status === "signedOut") {
+    return (
+      <SignInPage
+        currentUser={currentUser}
+      />
+    );
   }
 
   //html to return for main page display
@@ -82,10 +203,17 @@ function App() {
       </header>
 
       <div className="prototype-notice" role="status">
-        Prototype only: characters are kept in this tab and disappear when you
-        refresh.
+        Characters load, save, and delete using the Firestore emulator.
       </div>
 
+	  <div className="signed-in-bar">
+        <span>Signed in</span>
+        <button className="button button-quiet" onClick={handleSignOut} type="button">
+          Sign out
+        </button>
+      </div>
+      {signOutError && <p className="auth-error" role="alert">{signOutError}</p>}
+	  
       {isCreating ? (
         <CreateCharacterPage
           onCancel={() => setIsCreating(false)}
@@ -110,7 +238,25 @@ function App() {
             </button>
           </div>
 
-          {characters.length === 0 ? (
+		  {deleteError && (
+            <p className="auth-error" role="alert">
+              Could not delete the character: {deleteError}
+            </p>
+          )}
+          {isLoadingCharacters ? (
+            <p className="auth-message" role="status">Loading your characters…</p>
+          ) : charactersError ? (
+            <div className="characters-error" role="alert">
+              <p>Could not load characters: {charactersError}</p>
+              <button
+                className="button button-secondary"
+                onClick={() => setReloadCharacters((current) => current + 1)}
+                type="button"
+              >
+                Try again
+              </button>
+            </div>
+          ) : characters.length === 0 ? (
             <div className="empty-state">
               <div className="empty-emblem" aria-hidden="true">✧</div>
               <h2>Your story starts here</h2>
@@ -124,9 +270,9 @@ function App() {
               </button>
             </div>
           ) : (
-            <ul className="character-list" aria-label="Characters created in this session">
-              {characters.map((character, index) => (
-                <li className="character-card" key={`${character.name}-${index}`}>
+            <ul className="character-list" aria-label="Your characters">
+              {characters.map((character) => (
+                <li className="character-card" key={character.id}>
                   <div className="character-avatar" aria-hidden="true">
                     {character.name.trim().charAt(0).toUpperCase()}
                   </div>
@@ -136,6 +282,12 @@ function App() {
                       Level {character.level} {character.className}
                     </p>
                   </div>
+				  <button
+                    aria-label={`Delete ${character.name}`}
+                    className="button button-quiet character-delete"
+                    onClick={() => void deleteCharacter(character)}
+                    type="button">Delete
+                  </button>
                 </li>
               ))}
             </ul>
@@ -145,6 +297,74 @@ function App() {
     </main>
   );
 }
+
+function SignInPage({ currentUser }: { currentUser: FirebaseCurrentUser }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await currentUser.signIn(email, password);
+    } catch {
+      setError("Sign-in failed. Check your email and password, then try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+  return (
+    <main className="app-shell auth-shell">
+      <header className="topbar">
+        <a className="brand" href="/" aria-label="Character Keeper home">
+          <span className="brand-mark" aria-hidden="true">✦</span>
+          <span>Character Keeper</span>
+        </a>
+        <span className="prototype-label">Prototype</span>
+      </header>
+      <section className="auth-card" aria-labelledby="sign-in-title">
+        <p className="eyebrow">INVITED PLAYERS</p>
+        <h1 id="sign-in-title">Sign in</h1>
+        <p className="intro">Use the account details provided to you.</p>
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <label className="field">
+            <span>Email</span>
+            <input
+              autoComplete="username"
+              autoFocus
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              autoComplete="current-password"
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </label>
+          {error && <p className="form-error auth-form-error" role="alert">{error}</p>}
+          <button className="button button-primary" disabled={isSubmitting} type="submit">
+            {isSubmitting ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+        <p className="auth-help">
+          Accounts are created by an administrator; there is no public sign-up.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+
+
 
 //Function for creating a new character
 function CreateCharacterPage({
@@ -167,7 +387,7 @@ function CreateCharacterPage({
   }
 
   //Handle character sheet submission
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 	  
 	//prevent page reload
     event.preventDefault();
@@ -180,13 +400,9 @@ function CreateCharacterPage({
       setFormError("Current hit points can’t be greater than maximum hit points.");
       return;
     }
-
-	//reset the error state
-    setFormError("");
 	
-	//assign all collected input data to their respective types
-    onCreate({
-      name: draft.name.trim(),
+	const character: NewCharacter = {
+	  name: draft.name.trim(),
       className: draft.className.trim(),
       level: Number(draft.level),
       abilityScores: {
@@ -202,7 +418,16 @@ function CreateCharacterPage({
         maximum: maximumHP,
         temporary: Number(draft.hitPoints.temporary),
       },
-    });
+	};
+	
+	//reset the error state
+    setFormError("");
+	
+	try {
+		await onCreate(character);
+	} catch {
+		setFormError("Could not save the character. Please try again.");
+	}
   }
 
   //html to return for form input

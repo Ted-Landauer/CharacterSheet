@@ -17,7 +17,7 @@ export interface Character {
   className: string;
   abilityScores: Record<Ability, number>;
   hitPoints: HitPoints;
-  updatedAt: string;
+  updatedAt?: string;
 }
 
 //Create and export the new character type
